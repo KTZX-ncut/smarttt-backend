@@ -91,7 +91,7 @@ public class QuestionGenServiceImpl implements QuestionGenService {
                 if (!pyResult.isSuccess()) { progressManager.fail(taskId, pyResult.getErrOutput()); return; }
 
                 progressManager.update(taskId, 70, "正在解析生成结果...");
-                File jsonFile = new File("src/main/resources/python/outputFiles/" + taskId + ".json");
+                File jsonFile = new File("smarttt-exam/src/main/resources/python/outputFiles/" + taskId + ".json");
                 if (!jsonFile.exists()) { progressManager.fail(taskId, "输出文件未生成"); return; }
 
                 List<Map<String, Object>> questionData;

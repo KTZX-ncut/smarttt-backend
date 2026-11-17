@@ -93,6 +93,11 @@ def generate_questions_json(client, kwa_list_str, seeds, question_count, max_ret
                 ]
             )
             content = response.choices[0].message.content
+
+
+            print("================AI返回================")
+            print(content)
+            print("====================================")
             # 兼容处理：剔除思考过程和 Markdown 标签
             content = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL).strip()
             content = re.sub(r"```json\s*|```\s*", "", content).strip()
@@ -121,7 +126,7 @@ def generate_questions_json(client, kwa_list_str, seeds, question_count, max_ret
 
 if __name__ == "__main__":
     # 1. 路径配置
-    base_dir = "src/main/resources/python"
+    base_dir = "smarttt-exam/src/main/resources/python"
     input_dir = os.path.join(base_dir, "inputFiles")
     output_dir = os.path.join(base_dir, "outputFiles")
     tmp_dir = os.path.join(output_dir, "tmp")

@@ -15,10 +15,10 @@ import java.util.List;
 public class PythonRunner {
 
     // Python路径：优先读系统属性，没有则用默认的python命令
-    private static final String PYTHON_PATH = System.getProperty("python.path", "python");
-
+    //private static final String PYTHON_PATH = System.getProperty("python.path", "py");
+    private static final String PYTHON_PATH = "py";
     // Python脚本所在的资源目录（相对于user.dir，IDE运行目录即smarttt-exam模块根目录）
-    private static final String SCRIPT_DIR = "src/main/resources/python";
+    private static final String SCRIPT_DIR = "smarttt-exam/src/main/resources/python";
 
     /**
      * 运行Python脚本
