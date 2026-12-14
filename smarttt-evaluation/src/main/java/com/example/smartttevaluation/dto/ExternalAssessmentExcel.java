@@ -15,8 +15,8 @@ public class ExternalAssessmentExcel {
     private String stuNo;
     @ExcelProperty("姓名")
     private String studentName;
-    @ExcelProperty("班级")
-    private String className;
+    @ExcelProperty("专业")
+    private String majorName;
     // 外部考核名称
     @ExcelIgnore
     private Map<String, Double> assessmentMap = new LinkedHashMap<>();

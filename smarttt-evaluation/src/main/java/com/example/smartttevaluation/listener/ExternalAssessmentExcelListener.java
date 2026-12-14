@@ -23,6 +23,10 @@ public class ExternalAssessmentExcelListener implements ReadListener<ExternalAss
 
     @Override
     public void invokeHead(Map<Integer, ReadCellData<?>> headMap, AnalysisContext context) {
+        ReadCellData<?> majorHeader = headMap.get(2);
+        if (majorHeader == null || !"专业".equals(majorHeader.getStringValue())) {
+            throw new BusinessException("请将 Excel 第三列表头填写为「专业」");
+        }
         // 获取所有表头
         headMap.forEach((k, v) -> {
             headList.add(v.getStringValue());
