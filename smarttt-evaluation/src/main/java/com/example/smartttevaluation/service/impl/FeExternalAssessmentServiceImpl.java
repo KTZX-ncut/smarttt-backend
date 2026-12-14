@@ -2,6 +2,8 @@ package com.example.smartttevaluation.service.impl;
 
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.example.smartttevaluation.mapper.AttainmentEvaluationMapper;
+import com.example.smartttevaluation.pojo.CmClassroom;
 import com.example.smartttevaluation.pojo.SmStudent;
 import com.example.smartttevaluation.service.FeExternalAssessmentService;
 import com.example.smartttevaluation.service.StudentService;
@@ -36,6 +38,7 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
     private final FeExternalAssessmentTaskDetailMapper detailMapper;
     private final CmClassroomStudentService classroomStudentService;
     private final StudentService studentService;
+    private final AttainmentEvaluationMapper attainmentEvaluationMapper;
 
     @Transactional(rollbackFor = Exception.class)
     public void importExternalAssessment(List<ExternalAssessmentExcel> list,
@@ -44,6 +47,19 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
                                          String externalLabelId) {
         FeExternalAssessmentTaskLabel label = labelMapper.selectById(externalLabelId);
         if (Objects.isNull(label)) throw new BusinessException("externalLabelId外部考核id不合法");
+
+        CmClassroom classroom = attainmentEvaluationMapper.getClassroomByClassroomId(classroomId);
+        if (classroom == null || classroom.getClassroomName() == null || classroom.getClassroomName().trim().isEmpty()) {
+            throw new BusinessException("无法获取当前课堂名称，请重新选择课堂");
+        }
+        String classroomName = classroom.getClassroomName().trim();
+        for (ExternalAssessmentExcel row : list) {
+            String className = row.getClassName();
+            if (className == null || !classroomName.equals(className.trim())) {
+                throw new BusinessException("学号" + row.getStuNo() + "的班级应填写当前课堂名称：" + classroomName);
+            }
+        }
+
         for (String externalAssessmentName : externalAssessmentNameList){
             // 创建外部考核任务
             FeExternalAssessmentTask task = new FeExternalAssessmentTask();

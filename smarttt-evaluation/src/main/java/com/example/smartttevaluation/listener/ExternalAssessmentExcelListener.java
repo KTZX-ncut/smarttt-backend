@@ -50,7 +50,7 @@ public class ExternalAssessmentExcelListener implements ReadListener<ExternalAss
     }
 
     private Double getCellValue(ReadCellData<?> cellData) {
-        if (Objects.equals(cellData.getType(), CellDataTypeEnum.EMPTY)){
+        if (cellData == null || cellData.getType() == CellDataTypeEnum.EMPTY) {
             throw new BusinessException("外部考核任务数值不能为空");
         }
         if(!Objects.equals(cellData.getType(), CellDataTypeEnum.NUMBER)){
