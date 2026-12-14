@@ -64,14 +64,6 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
                 if (Objects.isNull(studentList) || studentList.isEmpty()) throw new BusinessException("不存在学号为"+stuNo+"的学生！");
                 if (studentList.size() > 1) throw new BusinessException("学号为"+stuNo+"的学生有多个,数据已被污染！");
                 SmStudent student = studentList.get(0);
-                String majorName = student.getProname();
-                if (majorName == null || majorName.trim().isEmpty()) {
-                    throw new BusinessException("学号" + stuNo + "的学生档案未登记专业");
-                }
-                String importedMajor = po.getMajorName();
-                if (importedMajor == null || !majorName.trim().equals(importedMajor.trim())) {
-                    throw new BusinessException("学号" + stuNo + "的专业应填写：" + majorName.trim());
-                }
                 // 校验学生是不是本课堂的学生
                 List<CmClassroomStudent> classroomStudentList = classroomStudentService.list(new QueryWrapper<CmClassroomStudent>()
                         .eq("classroomId", classroomId)
@@ -82,6 +74,14 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
                 CmClassroomStudent classroomStudent = classroomStudentList.get(0);
                 if (!Objects.equals(classroomStudent.getUserName(), studentName)){
                     throw new BusinessException("学号"+stuNo+"的姓名有误！");
+                }
+                String majorName = classroomStudent.getProName();
+                if (majorName == null || majorName.trim().isEmpty()) {
+                    throw new BusinessException("学号" + stuNo + "在当前课堂名单中未登记专业");
+                }
+                String importedMajor = po.getMajorName();
+                if (importedMajor == null || !majorName.trim().equals(importedMajor.trim())) {
+                    throw new BusinessException("学号" + stuNo + "的专业应填写：" + majorName.trim());
                 }
                 // 插入数据
                 FeExternalAssessmentTaskDetail detail = new FeExternalAssessmentTaskDetail();
