@@ -6,7 +6,6 @@ import java.util.List;
 @Data
 public class AiSimulationQuestionRequest {
     private List<Question> questions;
-    private List<String> studentIds;
 
     @Data
     public static class Question {

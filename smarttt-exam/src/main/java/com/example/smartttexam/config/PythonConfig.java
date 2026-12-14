@@ -16,6 +16,12 @@ public class PythonConfig {
 
     @PostConstruct
     public void init() {
-        System.setProperty("python.path", pythonPath);
+        // 显式VM参数优先；默认python交给Runner选择，避免覆盖本机解释器自动发现。
+        String existing = System.getProperty("python.path");
+        if (existing != null && !existing.trim().isEmpty()) return;
+        if (pythonPath != null && !pythonPath.trim().isEmpty()
+                && !"python".equalsIgnoreCase(pythonPath.trim())) {
+            System.setProperty("python.path", pythonPath.trim());
+        }
     }
 }

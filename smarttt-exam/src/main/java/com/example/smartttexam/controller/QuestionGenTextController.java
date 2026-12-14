@@ -2,13 +2,13 @@ package com.example.smartttexam.controller;
 
 import com.example.smartttexam.Utils.AuthRequired;
 import com.example.smartttexam.Utils.CommonFunctions;
+import com.example.smartttexam.service.AiSimulationService;
 import com.example.smartttexam.dto.QuestionGenRequest;
 import com.example.smartttexam.dto.QuestionGenTestRequest;
 import com.example.smartttexam.dto.Result;
 import com.example.smartttexam.dto.Token;
 import com.example.smartttexam.mapper.CmClassroomMapper;
 import com.example.smartttexam.service.QuestionGenService;
-import com.example.smartttexam.service.QuestionGenTestService;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -22,7 +22,8 @@ import java.util.List;
 public class QuestionGenTextController {
 
     @Autowired
-    private QuestionGenTestService questionGenTestService;
+    /** 统一处理 AI 模拟试卷相关操作。 */
+    private AiSimulationService simulationService;
 
     @Autowired
     private CmClassroomMapper classroomMapper;
@@ -42,7 +43,7 @@ public class QuestionGenTextController {
     public Result getCourseKwa(HttpServletRequest request,
                                 @RequestParam(required = false) String courseId) {
         if (courseId == null || courseId.isEmpty()) courseId = resolveCourseId(request);
-        return questionGenTestService.getCourseKwa(courseId != null ? courseId : "");
+        return simulationService.listCourseKwa(courseId != null ? courseId : "");
     }
 
     @PostMapping("/generate")
@@ -57,7 +58,7 @@ public class QuestionGenTextController {
                 if (!cid.isEmpty()) request.setCourseId(cid);
             }
         }
-        return questionGenTestService.questionGenTest(request);
+        return simulationService.generateQuestions(request);
     }
 
 

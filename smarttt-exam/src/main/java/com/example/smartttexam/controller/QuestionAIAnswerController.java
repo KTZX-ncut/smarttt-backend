@@ -1,14 +1,14 @@
 package com.example.smartttexam.controller;
 
+import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.example.smartttexam.Utils.AuthRequired;
 import com.example.smartttexam.Utils.CommonFunctions;
+import com.example.smartttexam.service.AiSimulationService;
 import com.example.smartttexam.dto.QuestionAIAnswerRequest;
 import com.example.smartttexam.dto.QuestionAIJudgeRequest;
 import com.example.smartttexam.dto.Result;
 import com.example.smartttexam.dto.Token;
 import com.example.smartttexam.mapper.CmClassroomMapper;
-import com.example.smartttexam.service.QuestionAIAnswerService;
-import com.example.smartttexam.service.QuestionAIJudgeService;
 import io.swagger.annotations.Api;
 import lombok.extern.slf4j.Slf4j;
 import com.example.smartttexam.pojo.CmClassroomStudent;
@@ -29,7 +29,8 @@ import javax.servlet.http.HttpServletRequest;
 public class QuestionAIAnswerController {
 
     @Autowired
-    private QuestionAIAnswerService questionAIAnswerService;
+    /** 统一处理 AI 模拟试卷相关操作。 */
+    private AiSimulationService simulationService;
 
     @Autowired
     private CmClassroomMapper classroomMapper;
@@ -48,7 +49,13 @@ public class QuestionAIAnswerController {
     /** 查询当前 Token 所选课堂的学生名单。 */
     @GetMapping("/students")
     public Result getClassroomStudents(HttpServletRequest httpRequest) {
-        Token token = CommonFunctions.getToken(httpRequest);
+        // 登录凭据无效时返回业务提示，避免将验签异常暴露成服务端错误。
+        Token token;
+        try {
+            token = CommonFunctions.getToken(httpRequest);
+        } catch (JWTVerificationException error) {
+            return Result.error("登录凭据已失效，请重新登录");
+        }
         if (token == null || token.getObsid() == null || token.getObsid().trim().isEmpty()) {
             return Result.error("当前Token未包含课堂信息，请先选择课堂");
         }
@@ -61,7 +68,7 @@ public class QuestionAIAnswerController {
             return Result.error("当前Token对应的课堂不存在，请重新选择课堂");
         }
 
-        List<CmClassroomStudent> students = questionAIAnswerService.getStudentsByClassroomId(classroomId);
+        List<CmClassroomStudent> students = simulationService.listClassroomStudents(classroomId);
         log.info("模拟作答学生名单查询：classroomId={}, studentCount={}", classroomId, students.size());
         return Result.success(students);
     }
@@ -73,7 +80,7 @@ public class QuestionAIAnswerController {
         Token token = CommonFunctions.getToken(httpRequest);
         if (token == null || token.getObsid() == null) return Result.error("请先登录并选择课堂");
         request.setClassroomId(token.getObsid());
-        return questionAIAnswerService.aiAnswer(request);
+        return simulationService.simulateStudentAnswers(request);
     }
 
 

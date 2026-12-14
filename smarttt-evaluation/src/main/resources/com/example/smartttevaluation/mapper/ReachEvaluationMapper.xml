@@ -103,6 +103,7 @@
         SELECT userName
         FROM cm_classroom_student
         WHERE userId = #{userId}
+          AND classroomId = #{classroomId}
     </select>
     <select id="getReachObjectiveEvaluation" resultType="com.example.smartttevaluation.vo.ReachObjectiveEvaluationVO">
         SELECT a.user_id as userId,

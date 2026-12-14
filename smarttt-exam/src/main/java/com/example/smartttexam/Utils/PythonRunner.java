@@ -16,7 +16,23 @@ public class PythonRunner {
 
     // Python路径：优先读系统属性，没有则用默认的python命令
     //private static final String PYTHON_PATH = System.getProperty("python.path", "py");
-    private static final String PYTHON_PATH = "py";
+    private static final String PYTHON_PATH = resolvePythonPath();
+
+    private static String resolvePythonPath() {
+        String configured = System.getProperty("python.path");
+        if (configured != null && !configured.trim().isEmpty()) return configured.trim();
+        if (System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("windows")) {
+            // 本地已验证的解释器，避免IDE继承的环境变量缺失或指向其他用户目录。
+            File localPython = new File("C:/Users/Ying/AppData/Local/Programs/Python/Python314/python.exe");
+            if (localPython.isFile()) return localPython.getAbsolutePath();
+            String localAppData = System.getenv("LOCALAPPDATA");
+            if (localAppData != null) {
+                File installed = new File(localAppData, "Programs/Python/Python314/python.exe");
+                if (installed.isFile()) return installed.getAbsolutePath();
+            }
+        }
+        return "python";
+    }
     // Python脚本所在的资源目录（相对于user.dir，IDE运行目录即smarttt-exam模块根目录）
     private static final String SCRIPT_DIR = "smarttt-exam/src/main/resources/python";
 

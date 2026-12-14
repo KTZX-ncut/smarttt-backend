@@ -1,5 +1,6 @@
 import re
 import math
+import random
 import json
 import sys
 import os
@@ -8,6 +9,7 @@ from time import sleep
 
 from openai import OpenAI
 import httpx
+import pandas as pd
 from llm_network_diagnostics import connection_details
 
 
@@ -115,7 +117,7 @@ def validate_input(input_data):
 
 
 def prepare_history_students(students, questions):
-    """使用后端查询的历史表现；不生成随机水平，也不把缺失历史当成零分。"""
+    """使用后端查询的历史表现；不生成随机水平，分别使用实得分与总分数值。"""
     required_kwa = set()
     for question in questions:
         ids = question.get("selectedKwaIds")
@@ -135,21 +137,11 @@ def prepare_history_students(students, questions):
             if kwa_id not in required_kwa or kwa_id in seen:
                 raise ValueError("KWA历史表现包含无关或重复知识点")
             seen.add(kwa_id)
-            status = entry.get("historyStatus")
-            count = entry.get("answerCount")
-            if type(count) is not int or count < 0:
-                raise ValueError("历史作答数量无效")
-            if status == "AVAILABLE":
-                earned, total, rate = (entry.get(k) for k in ("earnedScore", "totalScore", "scoreRate"))
-                if any(type(v) not in (int, float) or not math.isfinite(v) for v in (earned, total, rate)):
-                    raise ValueError("历史成绩必须是有限数值")
-                if count == 0 or total <= 0 or earned < 0 or earned > total or abs(rate-earned/total) > 0.00011:
-                    raise ValueError("历史成绩范围或得分率无效")
-            elif status == "NO_HISTORY":
-                if count != 0 or any(k in entry for k in ("earnedScore", "totalScore", "scoreRate")):
-                    raise ValueError("暂无历史数据时不能伪造分数")
-            else:
-                raise ValueError("历史表现状态无效")
+            earned, total = (entry.get(k) for k in ("earnedScore", "totalScore"))
+            if any(type(v) is not int for v in (earned, total)):
+                raise ValueError("KWA实得分与总分必须为整数")
+            if earned < 0 or total < 0 or earned > total:
+                raise ValueError("KWA实得分与总分范围无效")
         if seen != required_kwa:
             raise ValueError("学生KWA历史表现不完整")
         result.append({"studentId": student["studentId"], "knowledgeHistory": history})
@@ -290,6 +282,50 @@ def validate_results(results, questions, students):
     return normalized_results
 
 
+def load_answer_style_examples(questions):
+    """从真实作答库为本次简答题作答抽取风格示例。"""
+    if not any(question.get("type") == 5 for question in questions):
+        return []
+
+    seed_path = os.path.join(os.path.dirname(__file__), "inputFiles", "种子作答.xlsx")
+    seeds = pd.read_excel(seed_path, sheet_name="作答", keep_default_na=False)
+    required = {"question", "answer", "score", "full_score"}
+    if not required.issubset(seeds.columns):
+        raise ValueError("种子作答文件缺少题目、作答或分值字段")
+
+    def normalized(value):
+        return re.sub(r"\s+", "", value)
+
+    current_questions = {normalized(question["question"]) for question in questions}
+    examples = []
+    seen = set()
+    for row in seeds.itertuples(index=False):
+        if not isinstance(row.question, str) or not isinstance(row.answer, str):
+            continue
+        question_key = normalized(row.question)
+        answer_key = normalized(row.answer)
+        key = (question_key, answer_key)
+        if not question_key or question_key in current_questions or not answer_key or key in seen:
+            continue
+        seen.add(key)
+        examples.append((row.score / row.full_score, question_key, {
+            "question": row.question.strip(),
+            "answer": row.answer.strip(),
+        }))
+
+    random.shuffle(examples)
+    selected = []
+    used_questions = set()
+    for lower, upper in ((0, 0.4), (0.4, 0.9), (0.9, 1.01)):
+        for ratio, question_key, example in examples:
+            if lower <= ratio < upper and question_key not in used_questions:
+                selected.append(example)
+                used_questions.add(question_key)
+                break
+    random.shuffle(selected)
+    return selected
+
+
 def generateAnswer_json(
     client,
     model,
@@ -299,6 +335,12 @@ def generateAnswer_json(
 ):
     """一次请求模拟全部学生对全部题目的作答。"""
     prompt = """你是一名正在参加高校考试的学生。请根据题目以及数据库提供的每名学生在相关KWA下的历史成绩，分别模拟学生作答。
+
+# 真人作答风格示例
+
+输入中的styleExamples来自其他学生的旧题作答，只用于参考简答题的篇幅、用词和书写习惯。
+先看示例如何直接作答、怎样写必要步骤，再根据当前学生的KWA历史和本次题目决定答案内容及完整程度。
+示例可能有遗漏或错误，请勿照搬其中的结论、错别字或知识错误。只输出本次学生提交的答案。
 
 # 作答规则
 
@@ -319,15 +361,19 @@ def generateAnswer_json(
    **根据历史表现作答**：
    - 每道题的selectedKwaIds表示该题关联的KWA；学生的knowledgeHistory按kwaId提供对应历史成绩。
    - 只能使用该学生、该题涉及KWA的历史表现，不要拿其他学生或不相关知识点的成绩替代。
-   - AVAILABLE表示有已评分历史：answerCount为历史题数，earnedScore为累计实得分，totalScore为累计满分，scoreRate为两者比值。
-   - 例如“排序：历史作答3题，累计实得10分、满分15分，得分率66.7%”说明已掌握部分内容，仍可能有遗漏或错误。
-   - 得分率仅是历史依据，不是本题目标分数；结合样本数量、题目难度和涉及知识点模拟回答，不机械凑分。
-   - 同一学生在不同KWA上的掌握情况可以不同，不能再为每名学生指定一个固定的全局水平，也不能随机分配水平或人为平衡班级成绩分布。
-   - 一题涉及多个KWA时，分别考虑各知识点的已有表现；各KWA历史可能来自同一题，不能简单相加成互相独立的样本。
-   - NO_HISTORY明确表示暂无历史记录，不等于零分或能力差。该部分缺少个性化依据，采用中性、保守的普通学生作答，不虚构历史分数、强弱标签或掌握结论。
-   - 有历史但得分为0与没有历史必须区分；样本很少时不要过度推断稳定能力。
-   - 历史表现较弱时，只回答实际可能掌握的部分，允许概念混淆、遗漏步骤或空答；表现较好时可以较完整，但不要求照抄标准答案。
-   - 不在答案中提及历史成绩、得分率或模拟规则。
+   - 每个KWA分别提供earnedScore（累计实得分）和totalScore（累计总分）。
+   - 例如“排序：earnedScore为5，totalScore为10”表示该KWA累计实得5分、总分10分。
+   - 每个KWA的batches按时间从早到晚排列，每条包含一次已判卷AI作答批次的UTC时间answerTime、实得分earnedScore、总分totalScore和题数answerCount。
+   - 历史批次可能使用模拟时间来排列，只参考批次先后，不用时间间隔推断遗忘。可比较同一KWA各批次的得分比例；结合题数和题目差异理解近期变化。空数组表示没有带时间的批次，仍可参考累计得分；累计总分为0表示没有评分证据。
+   - 历史分数仅是参考依据，不是本题目标分数；结合题目难度和涉及知识点模拟回答，不机械凑分。
+   - 同一学生在不同KWA上的表现可以不同，不再分配固定全局水平或随机水平。
+   - 一题涉及多个KWA时分别参考对应分数，不将各KWA分数简单叠加。
+   - 先把题目分成可独立作答的要点（如概念、执行步骤、结果、推导），判断每个要点需要哪个 KWA。针对每名学生分别决定会写到哪一步，再写答案。
+   - 有足够历史证据时，用同一 KWA 的得分率校准要点掌握程度。低于约 35% 时，优先表现为只记得片段、把条件或步骤混淆、卡在中间；不默认整题空答。约 35%–70% 时，通常能答对核心概念或基本步骤，但在需要推导、边界判断或迁移应用时可遗漏一个关键要点，或给出与知识缺口一致的错误步骤。更高时可以答得更完整，但仍结合题目难度与近期表现。比例区间只用于校准，不是本题的分数目标。
+   - 历史总分为 0 或只有少量低分值记录时，避免根据一个比例强行推断水平。多 KWA 题要让强项和弱项分别体现在对应步骤中；强项正确不意味着弱项也正确。
+   - 提交前检查同一道题的回答。若历史证据显示不同学生掌握程度差异明显，答案也应在实质要点上有区别。尤其避免只有一人空答、其余人都写全相同的正确要点。
+   - 参考答案只用于识别题目要点。写到学生掌握范围以外时就停下，保留其遗漏或错误，不自动补齐推导、结论或必要条件。
+   - 不在答案中提及历史成绩或模拟规则。
 
    **错误和遗漏的要求**：
    - 错误应体现真实的知识缺口，如概念混淆、条件理解错误、
@@ -376,8 +422,9 @@ def generateAnswer_json(
 - studentId：学生编号。
 - selectedKwaIds：题目关联的KWA编号列表。
 - knowledgeHistory：后端查询的相关KWA历史成绩汇总。
-- historyStatus：AVAILABLE为有已评分记录；NO_HISTORY为暂无记录。
-- answerCount、earnedScore、totalScore、scoreRate：历史题数、累计实得分、累计满分、得分率。
+- earnedScore：该KWA累计实得分，整数。
+- totalScore：该KWA累计总分，整数。
+- batches：该KWA有时间的已判卷AI作答批次数组，按时间升序排列。
 
 # 输出要求
 
@@ -424,8 +471,9 @@ answer必须为字符串，换行、双引号和反斜杠必须正确转义。
 """
 
     answer_data = {
+        "styleExamples": load_answer_style_examples(questions),
+        "students": students,
         "questions": questions,
-        "students": students
     }
 
     content_in = json.dumps(

@@ -55,7 +55,6 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
             // 创建外部考核任务详情
             for (ExternalAssessmentExcel po : list){
                 String stuNo = po.getStuNo();
-                String className = po.getClassName();
                 String studentName = po.getStudentName();
                 // 通过学号获取本班级的这个学生的信息
                 QueryWrapper<SmStudent> stuQueryWrapper = new QueryWrapper<>();
@@ -70,10 +69,10 @@ public class FeExternalAssessmentServiceImpl implements FeExternalAssessmentServ
                         .eq("userId", student.getUsersid()));
                 if (Objects.isNull(classroomStudentList) || classroomStudentList.isEmpty()) throw new BusinessException("本班级不存在学号为"+stuNo+"的学生！");
                 if (classroomStudentList.size() > 1) throw new BusinessException("本班级学号为"+stuNo+"的学生有多个,数据已被污染！");
-                // 校验学号，姓名，班级的一致性
+                // 学号和当前课堂成员关系已校验，再核对姓名
                 CmClassroomStudent classroomStudent = classroomStudentList.get(0);
-                if (!Objects.equals(classroomStudent.getUserName(), studentName) || !Objects.equals(classroomStudent.getObsName(), className)){
-                    throw new BusinessException("学号"+stuNo+"的姓名或专业有误！");
+                if (!Objects.equals(classroomStudent.getUserName(), studentName)){
+                    throw new BusinessException("学号"+stuNo+"的姓名有误！");
                 }
                 // 插入数据
                 FeExternalAssessmentTaskDetail detail = new FeExternalAssessmentTaskDetail();

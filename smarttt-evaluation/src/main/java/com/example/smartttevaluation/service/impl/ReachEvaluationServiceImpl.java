@@ -179,8 +179,8 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
     }
 
     @Override
-    public String getStudentNameByUserId(String userId) {
-        return reachEvaluationMapper.getStudentNameByUserId(userId);
+    public String getStudentNameByUserId(String userId, String classroomId) {
+        return reachEvaluationMapper.getStudentNameByUserId(userId, classroomId);
     }
 
     @Override

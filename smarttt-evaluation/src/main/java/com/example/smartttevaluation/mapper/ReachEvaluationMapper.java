@@ -56,7 +56,7 @@ public interface ReachEvaluationMapper {
 
     List<ReachCategoryEvaluationVO> getReachCategoryEvaluation(@Param("classroomId") String classroomId);
 
-    String getStudentNameByUserId(@Param("userId") String userId);
+    String getStudentNameByUserId(@Param("userId") String userId, @Param("classroomId") String classroomId);
 
     List<ReachObjectiveEvaluationVO> getReachObjectiveEvaluation(@Param("classroomId") String classroomId);
 

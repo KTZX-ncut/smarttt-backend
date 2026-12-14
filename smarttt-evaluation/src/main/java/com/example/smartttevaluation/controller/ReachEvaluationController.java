@@ -61,7 +61,7 @@ public class ReachEvaluationController {
         for (ReachCategoryEvaluationVO reachCategoryEvaluation : reachCategoryEvaluationList){
             // 根据学生的user_id获取 学号， 姓名
             String stuNo = reachEvaluationService.getStuNoByUserId(reachCategoryEvaluation.getUserId());
-            String studentName = reachEvaluationService.getStudentNameByUserId(reachCategoryEvaluation.getUserId());
+            String studentName = reachEvaluationService.getStudentNameByUserId(reachCategoryEvaluation.getUserId(), classroomId);
             reachCategoryEvaluation.setStuNo(stuNo);
             reachCategoryEvaluation.setStudentName(studentName);
         }
@@ -76,7 +76,7 @@ public class ReachEvaluationController {
         for (ReachObjectiveEvaluationVO reachObjectiveEvaluation : reachObjectiveEvaluationList){
             // 根据学生的user_id获取 学号， 姓名
             String stuNo = reachEvaluationService.getStuNoByUserId(reachObjectiveEvaluation.getUserId());
-            String studentName = reachEvaluationService.getStudentNameByUserId(reachObjectiveEvaluation.getUserId());
+            String studentName = reachEvaluationService.getStudentNameByUserId(reachObjectiveEvaluation.getUserId(), classroomId);
             reachObjectiveEvaluation.setStuNo(stuNo);
             reachObjectiveEvaluation.setStudentName(studentName);
         }

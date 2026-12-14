@@ -6,6 +6,8 @@ import com.example.smartttexam.service.AiSimulationService;
 import io.swagger.annotations.Api;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
+import java.util.List;
 import javax.servlet.http.HttpServletRequest;
 
 @Api(tags = "AI模拟试卷记录")
@@ -25,6 +27,22 @@ public class AiSimulationController {
     public Result list(HttpServletRequest http, @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="10") int size, @RequestParam(defaultValue="") String keyword, @RequestParam(defaultValue="") String status) {
         return simulationService.list(CommonFunctions.getToken(http), page, size, keyword, status);
     }
+    @PostMapping(value = "/dataset-import", consumes = "multipart/form-data")
+    public Result importDataset(HttpServletRequest http,
+                                @RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return simulationService.importDataset(CommonFunctions.getToken(http), file);
+    }
+
+    @PostMapping("/dataset-export")
+    public ResponseEntity<byte[]> exportDataset(HttpServletRequest http, @RequestBody List<String> ids) {
+        byte[] csv = simulationService.exportDataset(CommonFunctions.getToken(http), ids);
+        return ResponseEntity.ok()
+                .header("Content-Type", "text/csv; charset=UTF-8")
+                .header("Content-Disposition", "attachment; filename=ai-simulation-dataset.csv")
+                .header("Cache-Control", "no-store")
+                .body(csv);
+    }
+
     @PostMapping
     public Result create(HttpServletRequest http, @RequestBody AiSimulationCreateRequest request) {
         return simulationService.create(CommonFunctions.getToken(http), request);
@@ -42,7 +60,7 @@ public class AiSimulationController {
         return simulationService.detail(CommonFunctions.getToken(http), id);
     }
     @PostMapping("/{id}/{action:generate|answer|judge}")
-    public Result execute(HttpServletRequest http, @PathVariable String id, @PathVariable String action) {
-        return simulationService.execute(CommonFunctions.getToken(http), id, action);
+    public Result execute(HttpServletRequest http, @PathVariable String id, @PathVariable String action, @RequestBody(required = false) List<String> studentIds) {
+        return simulationService.execute(CommonFunctions.getToken(http), id, action, studentIds);
     }
 }

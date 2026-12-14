@@ -23,7 +23,7 @@ public interface ReachEvaluationService {
 
     String getStuNoByUserId(String userId);
 
-    String getStudentNameByUserId(String userId);
+    String getStudentNameByUserId(String userId, String classroomId);
 
     List<ReachObjectiveEvaluationVO> getReachObjectiveEvaluation(String classroomId);
 
