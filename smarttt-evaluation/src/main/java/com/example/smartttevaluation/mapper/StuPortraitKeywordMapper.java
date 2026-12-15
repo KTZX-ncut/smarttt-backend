@@ -19,6 +19,9 @@ public interface StuPortraitKeywordMapper {
 
     void delete(@Param("classroomId") String classroomId,
                @Param("courseId") String courseId);
+    void deleteForStudent(@Param("classroomId") String classroomId,
+                          @Param("courseId") String courseId,
+                          @Param("stuId") String stuId);
 
     List<KeywordVO> select(@Param("courseId") String courseId,
                            @Param("stuId") String stuId,

@@ -2,6 +2,7 @@ package com.example.smartttevaluation.controller;
 
 
 import cn.hutool.core.util.StrUtil;
+import com.example.smartttevaluation.Utils.SimulationResultScope;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.example.smartttevaluation.dto.StudentReachStateReq;
 import com.example.smartttevaluation.exception.cus.BusinessException;
@@ -36,7 +37,8 @@ public class ReachEvaluationController {
 
     private final FeAssessmentCategoriesService feAssessmentCategoriesService;
     @GetMapping("/calculate")
-    public Result calculate(@RequestParam("classroomId") String classroomId) {
+    public Result calculate(@RequestParam("classroomId") String classroomId,
+                            @RequestParam(defaultValue = "false") boolean examOnly) {
         // 根据classroomId 获取对应的课堂id
         String courseId = reachEvaluationService.getCourseIdByClassroomId(classroomId);
         SmartAssert.checkExpression(StrUtil.isNotBlank(courseId), ResponseEnum.CLASSROOM_ID_NOT_EXIST);
@@ -48,20 +50,39 @@ public class ReachEvaluationController {
         List<CmClassroomStudent> classroomStudentList = classroomStudentService.list(new QueryWrapper<CmClassroomStudent>().eq("classroomId", classroomId));
         // 获取所有的考核类型
         List<FeAssessmentCategories> categoriesList = feAssessmentCategoriesService.list(new QueryWrapper<FeAssessmentCategories>().eq("course_id", courseId));
+        if (examOnly) {
+            FeAssessmentCategories exam = categoriesList.stream()
+                    .filter(category -> "考试".equals(StrUtil.trim(category.getCategoryName())))
+                    .findFirst()
+                    .orElseGet(() -> categoriesList.stream()
+                            .filter(category -> "期末考试".equals(StrUtil.trim(category.getCategoryName())))
+                            .findFirst().orElse(null));
+            if (exam == null) {
+                return Result.error("当前课程未配置考试考核类别");
+            }
+            reachEvaluationService.calculate(classroomStudentList, courseObjectivesList,
+                    java.util.Collections.singletonList(exam), classroomId, courseId, true);
+            return Result.ok().code(200).msg("计算完成！");
+        }
         // 计算每一个学生每一个目标的达成度
-        reachEvaluationService.calculate(classroomStudentList, courseObjectivesList,categoriesList,classroomId,courseId);
+        reachEvaluationService.calculate(classroomStudentList, courseObjectivesList,categoriesList,classroomId,courseId,false);
         return Result.ok().code(200).msg("计算完成！");
     }
 
     @GetMapping("/getReachCategoryEvaluation")
-    public Result getReachCategoryEvaluation(@RequestParam("classroomId") String classroomId) {
+    public Result getReachCategoryEvaluation(@RequestParam("classroomId") String classroomId,
+                                        @RequestParam(defaultValue = "false") boolean simulationOnly) {
         // 根据classroomId 查询考核类型维度的达成性评价结果数据
-        List<ReachCategoryEvaluationVO> reachCategoryEvaluationList =reachEvaluationService.getReachCategoryEvaluation(classroomId);
+        List<ReachCategoryEvaluationVO> reachCategoryEvaluationList =reachEvaluationService.getReachCategoryEvaluation(SimulationResultScope.forClassroom(classroomId, simulationOnly));
         // 组装数据
         for (ReachCategoryEvaluationVO reachCategoryEvaluation : reachCategoryEvaluationList){
             // 根据学生的user_id获取 学号， 姓名
             String stuNo = reachEvaluationService.getStuNoByUserId(reachCategoryEvaluation.getUserId());
             String studentName = reachEvaluationService.getStudentNameByUserId(reachCategoryEvaluation.getUserId(), classroomId);
+            if (simulationOnly) {
+                reachCategoryEvaluation.setAssessmentCategoryName("考试");
+                reachCategoryEvaluation.setPercent(1.0);
+            }
             reachCategoryEvaluation.setStuNo(stuNo);
             reachCategoryEvaluation.setStudentName(studentName);
         }
@@ -69,9 +90,10 @@ public class ReachEvaluationController {
     }
 
     @GetMapping("/getReachObjectiveEvaluation")
-    public Result getReachObjectiveEvaluation(@RequestParam("classroomId") String classroomId) {
+    public Result getReachObjectiveEvaluation(@RequestParam("classroomId") String classroomId,
+                                        @RequestParam(defaultValue = "false") boolean simulationOnly) {
         // 根据classroomId 查询课程目标的达成性评价结果数据
-        List<ReachObjectiveEvaluationVO> reachObjectiveEvaluationList =reachEvaluationService.getReachObjectiveEvaluation(classroomId);
+        List<ReachObjectiveEvaluationVO> reachObjectiveEvaluationList =reachEvaluationService.getReachObjectiveEvaluation(SimulationResultScope.forClassroom(classroomId, simulationOnly));
         // 组装数据
         for (ReachObjectiveEvaluationVO reachObjectiveEvaluation : reachObjectiveEvaluationList){
             // 根据学生的user_id获取 学号， 姓名
@@ -87,7 +109,13 @@ public class ReachEvaluationController {
      * 获取本课堂所有学生下的userId
      */
     @GetMapping("/getUserIdList")
-    public Result getStudentNameByUserId(@RequestParam("classroomId") String classroomId) {
+    public Result getStudentNameByUserId(@RequestParam("classroomId") String classroomId,
+                                         @RequestParam(defaultValue = "false") boolean simulationOnly) {
+        if (simulationOnly) {
+            return Result.success(reachEvaluationService.getReachCategoryEvaluation(
+                    SimulationResultScope.forClassroom(classroomId, true)).stream()
+                    .map(ReachCategoryEvaluationVO::getUserId).distinct().collect(Collectors.toList()));
+        }
         List<String> userIdList = reachEvaluationService.getUserIdList(classroomId);
         return Result.ok().code(200).data(userIdList);
     }

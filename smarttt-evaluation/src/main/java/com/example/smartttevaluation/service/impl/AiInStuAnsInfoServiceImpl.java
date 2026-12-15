@@ -17,6 +17,7 @@ import com.example.smartttevaluation.vo.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.smartttevaluation.Utils.SimulationResultScope;
 
 import javax.annotation.Resource;
 import java.util.*;
@@ -250,9 +251,9 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
 //                    continue;
 //                }
 //                // 删除之前计算的数据
-//                stuPortraitAbilityMapper.delete(stuId,classroomId,courseId);
-//                stuPortraitKeywordMapper.delete(stuId,classroomId,courseId);
-//                stuPortraitUnitMapper.delete(stuId,classroomId,courseId);
+//                stuPortraitAbilityMapper.delete(stuId,resultClassroomId,courseId);
+//                stuPortraitKeywordMapper.delete(stuId,resultClassroomId,courseId);
+//                stuPortraitUnitMapper.delete(stuId,resultClassroomId,courseId);
 //
 //                List<PaperInfoDto> calPaperList = new ArrayList<>();
 //                for (PaperInfoDto paperInfoDto : paperInfoDtoList){
@@ -266,32 +267,32 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
 //                    // 计算
 //                    StudentPortraitVO studentPortraitVO = this.calculateStudentPortrait(calPaperList, courseId, stuId, classroomId);
 //                    // 入库
-//                    stuPortraitAbilityMapper.insert(studentPortraitVO.getAbility(),calPaperList.size(),stuId,classroomId,courseId);
-//                    stuPortraitKeywordMapper.insert(studentPortraitVO.getKeyword(),calPaperList.size(),stuId,classroomId,courseId);
-//                    stuPortraitUnitMapper.insert(studentPortraitVO.getUnit(),calPaperList.size(),stuId,classroomId,courseId);
+//                    stuPortraitAbilityMapper.insert(studentPortraitVO.getAbility(),calPaperList.size(),stuId,resultClassroomId,courseId);
+//                    stuPortraitKeywordMapper.insert(studentPortraitVO.getKeyword(),calPaperList.size(),stuId,resultClassroomId,courseId);
+//                    stuPortraitUnitMapper.insert(studentPortraitVO.getUnit(),calPaperList.size(),stuId,resultClassroomId,courseId);
 //
 //                }
 //            }
 //            // 4. 计算课堂形成行评价分析
 //            List<PaperInfoDto> calPaperList = new ArrayList<>();
 //            // 清理数据
-//            classroomPortraitAbilityMapper.delete(classroomId,courseId);
-//            classroomPortraitKeywordMapper.delete(classroomId,courseId);
-//            classroomPortraitUnitMapper.delete(classroomId,courseId);
+//            classroomPortraitAbilityMapper.delete(resultClassroomId,courseId);
+//            classroomPortraitKeywordMapper.delete(resultClassroomId,courseId);
+//            classroomPortraitUnitMapper.delete(resultClassroomId,courseId);
 //            for(PaperInfoDto paperInfoDto : paperInfoDtoList){
 //                calPaperList.add(paperInfoDto);
 //                StudentPortraitVO classroomPortrait = this.calculateClassroomPortrait(calPaperList, courseId, classroomId,stuIdList);
 //                // 保存数据
-//                classroomPortraitAbilityMapper.insert(classroomPortrait.getAbility(),calPaperList.size(),classroomId,courseId);
-//                classroomPortraitKeywordMapper.insert(classroomPortrait.getKeyword(),calPaperList.size(),classroomId,courseId);
-//                classroomPortraitUnitMapper.insert(classroomPortrait.getUnit(),calPaperList.size(),classroomId,courseId);
+//                classroomPortraitAbilityMapper.insert(classroomPortrait.getAbility(),calPaperList.size(),resultClassroomId,courseId);
+//                classroomPortraitKeywordMapper.insert(classroomPortrait.getKeyword(),calPaperList.size(),resultClassroomId,courseId);
+//                classroomPortraitUnitMapper.insert(classroomPortrait.getUnit(),calPaperList.size(),resultClassroomId,courseId);
 //            }
 //            // 5. 记录总评价的次数
-//            Integer id = portraitTotalMapper.selectByCondition(courseId, classroomId);
+//            Integer id = portraitTotalMapper.selectByCondition(courseId, resultClassroomId);
 //            if(Objects.isNull(id)){
-//                portraitTotalMapper.insert(courseId,classroomId,paperInfoDtoList.size());
+//                portraitTotalMapper.insert(courseId,resultClassroomId,paperInfoDtoList.size());
 //            }else{
-//                portraitTotalMapper.update(courseId,classroomId,paperInfoDtoList.size());
+//                portraitTotalMapper.update(courseId,resultClassroomId,paperInfoDtoList.size());
 //            }
 //            return true;
 //        }catch (Exception e){
@@ -302,10 +303,17 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
 
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean calculatePortrait(CalculatePortraitReq calculatePortraitReq) {
         try {
             String classroomId = calculatePortraitReq.getClassroomId();
             String courseId = calculatePortraitReq.getCourseId();
+            boolean simulationOnly = calculatePortraitReq.isSimulationOnly();
+            String resultClassroomId = SimulationResultScope.forClassroom(classroomId, simulationOnly);
+            if (simulationOnly && (CollectionUtil.isEmpty(calculatePortraitReq.getStuIdList())
+                    || CollectionUtil.isEmpty(calculatePortraitReq.getPaperIdList()))) {
+                throw new BusinessException("请选择模拟试卷和学生", -600);
+            }
             // 1. 获取参与评价的学生
             List<String> stuIdList = calculatePortraitReq.getStuIdList();
             if(CollectionUtil.isEmpty(stuIdList) || Objects.isNull(stuIdList)){
@@ -324,7 +332,20 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
             // 2. 获取参与评价的考试/试卷/实验
             List<String> paperIdList = calculatePortraitReq.getPaperIdList();
             List<PaperInfoDto> paperInfoDtoList = null;
-            if(CollectionUtil.isEmpty(paperIdList) || Objects.isNull(paperIdList)) {
+            if (simulationOnly) {
+                List<String> available = aiInStuAnsInfoMapper.getGradedSimulationPaperIds(classroomId, courseId);
+                paperInfoDtoList = new ArrayList<>();
+                for (String paperId : paperIdList.stream().distinct().collect(Collectors.toList())) {
+                    if (!available.contains(paperId)) {
+                        throw new BusinessException("所选试卷必须是当前课堂已判卷的模拟试卷", -600);
+                    }
+                    PaperInfoDto paper = new PaperInfoDto();
+                    paper.setPaperId(paperId);
+                    paper.setSimulation(true);
+                    paper.setRow(paperInfoDtoList.size());
+                    paperInfoDtoList.add(paper);
+                }
+            } else if(CollectionUtil.isEmpty(paperIdList) || Objects.isNull(paperIdList)) {
                 // 查询配置试卷信息表中的试卷列表
                 paperInfoDtoList = aiInStuAnsInfoMapper.getPaperInfoListByClassroomId(classroomId);
             }else {
@@ -332,7 +353,9 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
                  * 通过试卷的paperId去配置试卷信息表中拿到create_time ,row 和 catelog
                  * （create_time留个口子防止以后该改需求按照创建顺序计算）
                  */
-                paperInfoDtoList = aiInStuAnsInfoMapper.getPaperInfoListByIds(paperIdList);
+                paperInfoDtoList = aiInStuAnsInfoMapper.getPaperInfoListByClassroomId(classroomId)
+                        .stream().filter(paper -> paperIdList.contains(paper.getPaperId()))
+                        .collect(Collectors.toList());
             }
             if(CollectionUtil.isEmpty(paperInfoDtoList) || Objects.isNull(paperInfoDtoList)){
                 throw new BusinessException("该课堂下还没有发布试卷或者传入的paperList有误", -600);
@@ -346,12 +369,18 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
             // 按照创建试卷进行排序（creat_time）
             paperInfoDtoList = ListUtil.sortByProperty(paperInfoDtoList, "row");
 
+            if (simulationOnly) {
+                final List<PaperInfoDto> simulationPapers = paperInfoDtoList;
+                stuIdList = stuIdList.stream().distinct()
+                        .filter(stuId -> StrUtil.isNotBlank(aiInStuAnsInfoMapper.isExistStudent(stuId, classroomId)))
+                        .filter(stuId -> simulationPapers.stream().anyMatch(paper ->
+                                aiInStuAnsInfoMapper.hasSimulationScore(paper.getPaperId(), stuId)))
+                        .collect(Collectors.toList());
+                if (stuIdList.isEmpty() || simulationPapers.isEmpty()) {
+                    throw new BusinessException("没有可用于画像的模拟作答", -600);
+                }
+            }
             // 3. 学生形成行评价
-
-            // 删除之前计算的数据
-            stuPortraitAbilityMapper.delete(classroomId,courseId);
-            stuPortraitKeywordMapper.delete(classroomId,courseId);
-            stuPortraitUnitMapper.delete(classroomId,courseId);
 
             // 获取学生答题日志数据
 
@@ -362,21 +391,27 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
                     // 若stuId 不合法，直接跳过计算
                     continue;
                 }
+                stuPortraitAbilityMapper.deleteForStudent(resultClassroomId, courseId, stuId);
+                stuPortraitKeywordMapper.deleteForStudent(resultClassroomId, courseId, stuId);
+                stuPortraitUnitMapper.deleteForStudent(resultClassroomId, courseId, stuId);
                 List<PaperInfoDto> calPaperList = new ArrayList<>();
                 for (PaperInfoDto paperInfoDto : paperInfoDtoList){
                     calPaperList.add(paperInfoDto);
                     // 校验该学生是否做了本张试卷
-                    List<String> existStudentPaperData = aiInStuAnsInfoMapper.isExistStudentPaperData(classroomId,courseId,stuId,paperInfoDto.getPaperId());
-                    if (Objects.isNull(existStudentPaperData) || CollectionUtil.isEmpty(existStudentPaperData)){
+                    boolean hasScores = simulationOnly
+                            ? aiInStuAnsInfoMapper.hasSimulationScore(paperInfoDto.getPaperId(), stuId)
+                            : CollectionUtil.isNotEmpty(aiInStuAnsInfoMapper.isExistStudentPaperData(
+                                    classroomId, courseId, stuId, paperInfoDto.getPaperId()));
+                    if (!hasScores) {
                         // 若学生没有做该试卷，本次不做评价
                         continue;
                     }
                     // 计算
                     StudentPortraitVO studentPortraitVO = this.calculateStudentPortrait(calPaperList, courseId, stuId, classroomId);
                     // 入库
-                    stuPortraitAbilityMapper.insert(studentPortraitVO.getAbility(),calPaperList.size(),stuId,classroomId,courseId);
-                    stuPortraitKeywordMapper.insert(studentPortraitVO.getKeyword(),calPaperList.size(),stuId,classroomId,courseId);
-                    stuPortraitUnitMapper.insert(studentPortraitVO.getUnit(),calPaperList.size(),stuId,classroomId,courseId);
+                    stuPortraitAbilityMapper.insert(studentPortraitVO.getAbility(),calPaperList.size(),stuId,resultClassroomId,courseId);
+                    stuPortraitKeywordMapper.insert(studentPortraitVO.getKeyword(),calPaperList.size(),stuId,resultClassroomId,courseId);
+                    stuPortraitUnitMapper.insert(studentPortraitVO.getUnit(),calPaperList.size(),stuId,resultClassroomId,courseId);
 
                 }
             }
@@ -385,23 +420,23 @@ public class AiInStuAnsInfoServiceImpl extends ServiceImpl<AiInStuAnsInfoMapper,
             // 4. 计算课堂形成行评价分析
             List<PaperInfoDto> calPaperList = new ArrayList<>();
             // 清理数据
-            classroomPortraitAbilityMapper.delete(classroomId,courseId);
-            classroomPortraitKeywordMapper.delete(classroomId,courseId);
-            classroomPortraitUnitMapper.delete(classroomId,courseId);
+            classroomPortraitAbilityMapper.delete(resultClassroomId,courseId);
+            classroomPortraitKeywordMapper.delete(resultClassroomId,courseId);
+            classroomPortraitUnitMapper.delete(resultClassroomId,courseId);
             for(PaperInfoDto paperInfoDto : paperInfoDtoList){
                 calPaperList.add(paperInfoDto);
                 StudentPortraitVO classroomPortrait = this.calculateClassroomPortrait(calPaperList, courseId, classroomId,stuIdList);
                 // 保存数据
-                classroomPortraitAbilityMapper.insert(classroomPortrait.getAbility(),calPaperList.size(),classroomId,courseId);
-                classroomPortraitKeywordMapper.insert(classroomPortrait.getKeyword(),calPaperList.size(),classroomId,courseId);
-                classroomPortraitUnitMapper.insert(classroomPortrait.getUnit(),calPaperList.size(),classroomId,courseId);
+                classroomPortraitAbilityMapper.insert(classroomPortrait.getAbility(),calPaperList.size(),resultClassroomId,courseId);
+                classroomPortraitKeywordMapper.insert(classroomPortrait.getKeyword(),calPaperList.size(),resultClassroomId,courseId);
+                classroomPortraitUnitMapper.insert(classroomPortrait.getUnit(),calPaperList.size(),resultClassroomId,courseId);
             }
             // 5. 记录总评价的次数
-            Integer id = portraitTotalMapper.selectByCondition(courseId, classroomId);
+            Integer id = portraitTotalMapper.selectByCondition(courseId, resultClassroomId);
             if(Objects.isNull(id)){
-                portraitTotalMapper.insert(courseId,classroomId,paperInfoDtoList.size());
+                portraitTotalMapper.insert(courseId,resultClassroomId,paperInfoDtoList.size());
             }else{
-                portraitTotalMapper.update(courseId,classroomId,paperInfoDtoList.size());
+                portraitTotalMapper.update(courseId,resultClassroomId,paperInfoDtoList.size());
             }
             return true;
         }catch (Exception e){

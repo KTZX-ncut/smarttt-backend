@@ -1,6 +1,7 @@
 package com.example.smartttevaluation.controller;
 
 import cn.hutool.core.util.StrUtil;
+import com.example.smartttevaluation.Utils.SimulationResultScope;
 import com.example.smartttevaluation.dto.CalculatePortraitReq;
 import com.example.smartttevaluation.dto.PaperInfoDto;
 import com.example.smartttevaluation.dto.StudentDynamicStateReq;
@@ -11,6 +12,7 @@ import com.example.smartttevaluation.exception.res.ResponseEnum;
 import com.example.smartttevaluation.exception.res.Result;
 import com.example.smartttevaluation.exception.utils.SmartAssert;
 import com.example.smartttevaluation.service.AiInStuAnsInfoService;
+import com.example.smartttevaluation.mapper.AiInStuAnsInfoMapper;
 import com.example.smartttevaluation.vo.*;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
@@ -29,6 +31,9 @@ public class AiInStuAnsInfoController {
 
     @Resource
     private AiInStuAnsInfoService aiInStuAnsInfoService;
+
+    @Resource
+    private AiInStuAnsInfoMapper aiInStuAnsInfoMapper;
 
     @Resource
     private ApplicationEventPublisher  applicationEventPublisher;
@@ -63,6 +68,12 @@ public class AiInStuAnsInfoController {
     /**
      * 获取考试下的所有学生信息
      */
+    @GetMapping("/simulationStudentIds")
+    public Result simulationStudentIds(@RequestParam("classroomId") String classroomId) {
+        SmartAssert.checkExpression(StrUtil.isNotBlank(classroomId), ResponseEnum.CLASSROOM_ID_NOT_NULL);
+        return Result.success(aiInStuAnsInfoMapper.getScoredSimulationStudentIds(classroomId));
+    }
+
     @GetMapping("/getTestStudent")
     public Result getTestStudentList(@RequestParam("testId") String testId) {
         SmartAssert.checkExpression(StrUtil.isNotBlank(testId), ResponseEnum.TEST_ID_NOT_NULL);
@@ -93,7 +104,7 @@ public class AiInStuAnsInfoController {
         SmartAssert.checkExpression(!StrUtil.isBlank(studentPortraitReq.getCourseId()), ResponseEnum.COURSE_ID_NOT_NULL);
         SmartAssert.checkExpression(Objects.nonNull(studentPortraitReq.getNum()), ResponseEnum.NUM_NOT_NULL);
         StudentPortraitVO studentPortraitVO =  aiInStuAnsInfoService.getStudentPortrait(studentPortraitReq.getCourseId(),
-                studentPortraitReq.getClassroomId(),
+                SimulationResultScope.forClassroom(studentPortraitReq.getClassroomId(), studentPortraitReq.isSimulationOnly()),
                 studentPortraitReq.getStuId(),
                 studentPortraitReq.getNum());
         return Result.success(studentPortraitVO);
@@ -106,7 +117,8 @@ public class AiInStuAnsInfoController {
     public Result studentPaper(@RequestParam("stuId") String stuId,
                                @RequestParam("paperId") String paperId,
                                @RequestParam("courseId") String courseId,
-                               @RequestParam("classroomId") String classroomId) {
+                               @RequestParam("classroomId") String classroomId,
+                               @RequestParam(defaultValue = "false") boolean simulationOnly) {
         // stuId (userId)  is not null
         SmartAssert.checkExpression(!StrUtil.isBlank(stuId), ResponseEnum.STUID_IS_NOT_NULL);
         // testId is not null
@@ -114,8 +126,13 @@ public class AiInStuAnsInfoController {
         SmartAssert.checkExpression(!StrUtil.isBlank(classroomId), ResponseEnum.CLASSROOM_ID_NOT_NULL);
         SmartAssert.checkExpression(!StrUtil.isBlank(courseId), ResponseEnum.COURSE_ID_NOT_NULL);
 
+        if (simulationOnly && (!aiInStuAnsInfoMapper.getGradedSimulationPaperIds(classroomId, courseId).contains(paperId)
+                || !aiInStuAnsInfoMapper.hasSimulationScore(paperId, stuId))) {
+            return Result.error("当前学生没有这份试卷的模拟成绩");
+        }
         PaperInfoDto paperInfoDto = new PaperInfoDto();
         paperInfoDto.setPaperId(paperId);
+        paperInfoDto.setSimulation(simulationOnly);
         StudentPaperPortraitVO studentPaperPortraitVO = aiInStuAnsInfoService.getStudentPaperPortrait(Arrays.asList(paperInfoDto), stuId, courseId, classroomId);
 
         return Result.success(studentPaperPortraitVO);
@@ -130,7 +147,7 @@ public class AiInStuAnsInfoController {
         SmartAssert.checkExpression(!StrUtil.isBlank(studentPortraitReq.getClassroomId()), ResponseEnum.CLASSROOM_ID_NOT_NULL);
         SmartAssert.checkExpression(!StrUtil.isBlank(studentPortraitReq.getCourseId()), ResponseEnum.COURSE_ID_NOT_NULL);
         SmartAssert.checkExpression(Objects.nonNull(studentPortraitReq.getNum()), ResponseEnum.NUM_NOT_NULL);
-        StudentPortraitVO studentPortraitVO =  aiInStuAnsInfoService.getClassroomPortrait(studentPortraitReq.getCourseId(),studentPortraitReq.getClassroomId(),studentPortraitReq.getNum());
+        StudentPortraitVO studentPortraitVO =  aiInStuAnsInfoService.getClassroomPortrait(studentPortraitReq.getCourseId(),SimulationResultScope.forClassroom(studentPortraitReq.getClassroomId(), studentPortraitReq.isSimulationOnly()),studentPortraitReq.getNum());
         return Result.success(studentPortraitVO);
     }
 
@@ -176,7 +193,7 @@ public class AiInStuAnsInfoController {
     public Result getEvalTotal(StudentPortraitReq studentPortraitReq){
         SmartAssert.checkExpression(!StrUtil.isBlank(studentPortraitReq.getClassroomId()), ResponseEnum.CLASSROOM_ID_NOT_NULL);
         SmartAssert.checkExpression(!StrUtil.isBlank(studentPortraitReq.getCourseId()), ResponseEnum.COURSE_ID_NOT_NULL);
-        Integer total = aiInStuAnsInfoService.getEvalTotal(studentPortraitReq.getCourseId(),studentPortraitReq.getClassroomId());
+        Integer total = aiInStuAnsInfoService.getEvalTotal(studentPortraitReq.getCourseId(),SimulationResultScope.forClassroom(studentPortraitReq.getClassroomId(), studentPortraitReq.isSimulationOnly()));
         SmartAssert.checkExpression(Objects.nonNull(total),ResponseEnum.NO_VALID);
         return Result.success(total);
     }
@@ -187,11 +204,12 @@ public class AiInStuAnsInfoController {
     @GetMapping("/getStudentEvalNums")
     public Result getStudentEvalNums(@RequestParam("stuId") String stuId,
                                      @RequestParam("courseId") String courseId,
-                                     @RequestParam("classroomId") String classroomId){
+                                     @RequestParam("classroomId") String classroomId,
+                                     @RequestParam(defaultValue = "false") boolean simulationOnly){
         SmartAssert.checkExpression(!StrUtil.isBlank(stuId), ResponseEnum.STUID_IS_NOT_NULL);
         SmartAssert.checkExpression(!StrUtil.isBlank(courseId), ResponseEnum.COURSE_ID_NOT_NULL);
         SmartAssert.checkExpression(!StrUtil.isBlank(classroomId), ResponseEnum.CLASSROOM_ID_NOT_NULL);
-        List<Integer> attendEvalList = aiInStuAnsInfoService.getStudentEvalNums(stuId,courseId,classroomId);
+        List<Integer> attendEvalList = aiInStuAnsInfoService.getStudentEvalNums(stuId, courseId, SimulationResultScope.forClassroom(classroomId, simulationOnly));
         return Result.success(attendEvalList);
     }
 

@@ -51,11 +51,58 @@
         WHERE a.courseId = #{courseId}
     </select>
 
+    <sql id="portraitAnswerSource">
+        <choose>
+            <when test="whitePaperIdList[0].simulation">
+                (
+                    SELECT p.id AS paperId, p.classroomId, c.courseId, a.studentId AS stuId,
+                           k.id AS kwaId, q.fullScore AS libScore, a.score AS libStuScore
+                    FROM question_ai_list p
+                    JOIN cm_classroom c ON c.id = p.classroomId
+                    JOIN ai_gen_question_test q ON q.questionListId = p.id
+                    JOIN aijudge a ON a.questionId = q.id
+                    JOIN cm_kwadict k ON k.courseId = c.courseId
+                        AND JSON_CONTAINS(IF(JSON_VALID(q.kwaId), q.kwaId, '[]'), JSON_QUOTE(k.id))
+                    WHERE p.status = 'graded' AND p.classroomId = #{classroomId}
+                      AND q.fullScore &gt; 0 AND a.score BETWEEN 0 AND q.fullScore
+                      AND p.id IN
+                      <foreach collection="whitePaperIdList" item="paper" open="(" close=")" separator=",">
+                          #{paper.paperId}
+                      </foreach>
+                ) a
+            </when>
+            <otherwise>ai_in_stu_ans_info a</otherwise>
+        </choose>
+    </sql>
+
+    <select id="getGradedSimulationPaperIds" resultType="java.lang.String">
+        SELECT p.id FROM question_ai_list p
+        JOIN cm_classroom c ON c.id = p.classroomId
+        WHERE p.classroomId = #{classroomId} AND c.courseId = #{courseId} AND p.status = 'graded'
+    </select>
+
+    <select id="getScoredSimulationStudentIds" resultType="java.lang.String">
+        SELECT DISTINCT a.studentId
+        FROM question_ai_list p
+        JOIN ai_gen_question_test q ON q.questionListId = p.id
+        JOIN aijudge a ON a.questionId = q.id
+        WHERE p.classroomId = #{classroomId} AND p.status = 'graded'
+          AND q.fullScore &gt; 0 AND a.score BETWEEN 0 AND q.fullScore
+    </select>
+    <select id="hasSimulationScore" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM ai_gen_question_test q
+            JOIN aijudge a ON a.questionId = q.id
+            WHERE q.questionListId = #{paperId} AND a.studentId = #{stuId}
+              AND q.fullScore &gt; 0 AND a.score BETWEEN 0 AND q.fullScore
+        )
+    </select>
+
     <select id="getEvalKeywordScore" resultType="com.example.smartttevaluation.dto.KeywordEvalDto">
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.keywordid as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_kwadict b
         ON a.kwaId = b.id
         WHERE a.paperId IN
@@ -85,7 +132,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.abilityid as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_kwadict b
         ON a.kwaId = b.id
         WHERE a.paperId IN
@@ -115,7 +162,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.unitId as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_course_unit_kwa b
         ON a.kwaId = b.kwaId
         WHERE a.paperId IN
@@ -274,7 +321,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.id as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_kwadict b
         ON a.kwaId = b.id
         WHERE a.paperId IN
@@ -334,7 +381,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.keywordid as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_kwadict b
         ON a.kwaId = b.id
         WHERE a.paperId IN
@@ -353,7 +400,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.abilityid as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_kwadict b
         ON a.kwaId = b.id
         WHERE a.paperId IN
@@ -372,7 +419,7 @@
         SELECT AVG(a.libScore) as avgLibScore,
         AVG(a.libStuScore) as avgLibStuScore,
         b.unitId as id
-        FROM ai_in_stu_ans_info a
+        FROM <include refid="portraitAnswerSource"/>
         JOIN cm_course_unit_kwa b
         ON a.kwaId = b.kwaId
         WHERE a.paperId IN

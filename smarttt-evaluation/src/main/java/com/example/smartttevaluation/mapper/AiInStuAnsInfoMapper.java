@@ -62,6 +62,11 @@ public interface AiInStuAnsInfoMapper extends BaseMapper<AiInStuAnsInfo> {
 
     List<String> getStuIdListByClassroomId(@Param("classroomId") String classroomId);
 
+    List<String> getGradedSimulationPaperIds(@Param("classroomId") String classroomId,
+                                             @Param("courseId") String courseId);
+    List<String> getScoredSimulationStudentIds(@Param("classroomId") String classroomId);
+    boolean hasSimulationScore(@Param("paperId") String paperId, @Param("stuId") String stuId);
+
     List<PaperInfoDto> getPaperInfoListByClassroomId(@Param("classroomId") String classroomId);
 
     String isExistStudent(@Param("stuId") String stuId, @Param("classroomId") String classroomId);

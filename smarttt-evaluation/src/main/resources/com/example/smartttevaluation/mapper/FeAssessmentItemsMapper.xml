@@ -60,9 +60,14 @@
             <if test="courseId != null and courseId != ''">
                 AND course_id = #{courseId}
             </if>
-            <if test="classroomId != null and classroomId != ''">
-                AND classroom_id = #{classroomId}
-            </if>
+            <choose>
+                <when test="classroomId != null and classroomId != ''">
+                    AND classroom_id = #{classroomId}
+                </when>
+                <otherwise>
+                    AND classroom_id NOT LIKE 'sim-%'
+                </otherwise>
+            </choose>
             <if test="objectiveId != null and objectiveId != ''">
                 AND objective_id = #{objectiveId}
             </if>
@@ -88,9 +93,14 @@
             <if test="courseId != null and courseId != ''">
                 AND course_id = #{courseId}
             </if>
-            <if test="classroomId != null and classroomId != ''">
-                AND classroom_id = #{classroomId}
-            </if>
+            <choose>
+                <when test="classroomId != null and classroomId != ''">
+                    AND classroom_id = #{classroomId}
+                </when>
+                <otherwise>
+                    AND classroom_id NOT LIKE 'sim-%'
+                </otherwise>
+            </choose>
             <if test="objectiveId != null and objectiveId != ''">
                 AND objective_id = #{objectiveId}
             </if>

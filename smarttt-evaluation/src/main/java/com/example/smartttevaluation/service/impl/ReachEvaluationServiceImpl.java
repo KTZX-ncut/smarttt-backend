@@ -20,6 +20,7 @@ import lombok.AllArgsConstructor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.smartttevaluation.Utils.SimulationResultScope;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,15 +46,20 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
                           List<FeCourseObjectives> courseObjectivesList,
                           List<FeAssessmentCategories> categoriesList,
                           String classroomId,
-                          String courseId) {
+                          String courseId,
+                          boolean examOnly) {
+        String resultClassroomId = SimulationResultScope.forClassroom(classroomId, examOnly);
 
         // 每个学生/每个目标/每个考核类型/每个考核项(实验和作业要做数据处理数据结构)
         for (CmClassroomStudent classroomStudent : classroomStudentList){
             if (Objects.equals(classroomStudent.getReachState(), 0)){
                 // 当前学生不参与达成性评价
                 // 删除学生之前的达成性评价信息
-                reachEvaluationMapper.deleteReachObjectiveEvaluation(classroomStudent.getUserId(),classroomId);
+                reachEvaluationMapper.deleteReachObjectiveEvaluation(classroomStudent.getUserId(),resultClassroomId);
                 continue;
+            }
+            if (examOnly) {
+                reachEvaluationMapper.deleteReachObjectiveEvaluation(classroomStudent.getUserId(), resultClassroomId);
             }
             for (FeCourseObjectives courseObjectives : courseObjectivesList){
                 Double reachScore = 0.0;
@@ -62,15 +68,32 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
                     // 获取本课程目标下的本考核类型下的所有考核项
                     List<FeAssessmentItems> assessmentItemsList = feAssessmentItemsMapper.selectList(new QueryWrapper<FeAssessmentItems>()
                             .eq("category_id", category.getId())
-                            .eq("classroom_id", classroomId)
+                            .eq("classroom_id", resultClassroomId)
                             .eq("objective_id", courseObjectives.getId()));
                     ArrayList<ReachEvaluationDto> reachEvaluationDtoArrayList = new ArrayList<>();
                     for (FeAssessmentItems assessmentItems : assessmentItemsList){
+                        if (examOnly) {
+                            if (Objects.equals(assessmentItems.getSource(), 0)) {
+                                ReachEvaluationDto score = reachEvaluationMapper.searchSimulationExamScore(
+                                        assessmentItems.getTypeId(), classroomStudent.getUserId(), classroomId);
+                                if (score != null) {
+                                    reachEvaluationDtoArrayList.add(score);
+                                }
+                            }
+                            continue;
+                        }
                         switch (assessmentItems.getSource()){
-                            case 0:
                             case 1: {
-                                // 实验/作业
-                                ReachEvaluationDto reachEvaluationDto = this.dealLaboratoryAndWorkData(assessmentItems.getTypeId(),classroomStudent.getUserId());
+                                ReachEvaluationDto practiceScore = reachEvaluationMapper.searchPracticeScore(
+                                        assessmentItems.getTypeId(), classroomStudent.getUserId(), classroomId);
+                                if (practiceScore != null) {
+                                    reachEvaluationDtoArrayList.add(practiceScore);
+                                }
+                                break;
+                            }
+                            case 0: {
+                                // 作业
+                                ReachEvaluationDto reachEvaluationDto = this.dealWorkData(assessmentItems.getTypeId(),classroomStudent.getUserId());
                                 reachEvaluationDtoArrayList.add(reachEvaluationDto);
                                 break;
                             }
@@ -95,18 +118,22 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
                     Double reachScoreRate = stuScore / fullScore;
                     // 获取绑定在本考核类型下课程目标分数
                     Double objectiveScore = reachEvaluationMapper.getObjectiveScore(courseObjectives.getId(),category.getId());
+                    if (examOnly && objectiveScore == null) {
+                        continue;
+                    }
                     // 获取绑定在本课程目标下的考核类型的比例
-                    Double percent = reachEvaluationMapper.getObjectivePercent(category.getId());
+                    Double percent = examOnly ? 1.0 : reachEvaluationMapper.getObjectivePercent(category.getId());
                     objectiveScore = objectiveScore * percent;
                     assessmentItemFullScore += objectiveScore;
                     reachScore += reachScoreRate * objectiveScore;
                 }
                 // 归100分制
+                if (examOnly && assessmentItemFullScore == 0) continue;
                 if (assessmentItemFullScore != 0){
                     reachScore = reachScore / assessmentItemFullScore * 100;
                 }
                 // 入库
-                this.saveOrUpdateObjectiveEvaluation(reachScore,courseObjectives.getId(),classroomStudent.getUserId(),classroomId,courseId);
+                this.saveOrUpdateObjectiveEvaluation(reachScore,courseObjectives.getId(),classroomStudent.getUserId(),resultClassroomId,courseId);
             }
         }
 
@@ -116,24 +143,45 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
             if (Objects.equals(classroomStudent.getReachState(), 0)){
                 // 当前学生不参与达成性评价
                 // 删除学生之前的达成性评价信息
-                reachEvaluationMapper.deleteReachCategoryEvaluation(classroomStudent.getUserId(),classroomId);
+                reachEvaluationMapper.deleteReachCategoryEvaluation(classroomStudent.getUserId(),resultClassroomId);
                 continue;
+            }
+            if (examOnly) {
+                reachEvaluationMapper.deleteReachCategoryEvaluation(classroomStudent.getUserId(), resultClassroomId);
             }
             for (FeAssessmentCategories category : categoriesList){
                 Double reachScore = 0.0;
+                boolean hasExamScore = false;
                 for (FeCourseObjectives courseObjectives : courseObjectivesList){
                     // 获取本考核类型下的本课程目标下的所有考核项
                     List<FeAssessmentItems> assessmentItemsList = feAssessmentItemsMapper.selectList(new QueryWrapper<FeAssessmentItems>()
                             .eq("category_id", category.getId())
-                            .eq("classroom_id", classroomId)
+                            .eq("classroom_id", resultClassroomId)
                             .eq("objective_id", courseObjectives.getId()));
                     ArrayList<ReachEvaluationDto> reachEvaluationDtoArrayList = new ArrayList<>();
                     for (FeAssessmentItems assessmentItems : assessmentItemsList){
+                        if (examOnly) {
+                            if (Objects.equals(assessmentItems.getSource(), 0)) {
+                                ReachEvaluationDto score = reachEvaluationMapper.searchSimulationExamScore(
+                                        assessmentItems.getTypeId(), classroomStudent.getUserId(), classroomId);
+                                if (score != null) {
+                                    reachEvaluationDtoArrayList.add(score);
+                                }
+                            }
+                            continue;
+                        }
                         switch (assessmentItems.getSource()){
-                            case 0:
                             case 1: {
-                                // 实验/作业
-                                ReachEvaluationDto reachEvaluationDto = this.dealLaboratoryAndWorkData(assessmentItems.getTypeId(),classroomStudent.getUserId());
+                                ReachEvaluationDto practiceScore = reachEvaluationMapper.searchPracticeScore(
+                                        assessmentItems.getTypeId(), classroomStudent.getUserId(), classroomId);
+                                if (practiceScore != null) {
+                                    reachEvaluationDtoArrayList.add(practiceScore);
+                                }
+                                break;
+                            }
+                            case 0: {
+                                // 作业
+                                ReachEvaluationDto reachEvaluationDto = this.dealWorkData(assessmentItems.getTypeId(),classroomStudent.getUserId());
                                 reachEvaluationDtoArrayList.add(reachEvaluationDto);
                                 break;
                             }
@@ -158,10 +206,15 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
                     Double reachScoreRate = stuScore / fullScore;
                     // 获取绑定在本考核类型下课程目标分数
                     Double objectiveScore = reachEvaluationMapper.getObjectiveScore(courseObjectives.getId(),category.getId());
+                    if (examOnly && objectiveScore == null) {
+                        continue;
+                    }
+                    hasExamScore = true;
                     reachScore += reachScoreRate * objectiveScore;
                 }
+                if (examOnly && !hasExamScore) continue;
                 // 入库
-                this.saveOrUpdateCategoryEvaluation(reachScore,category.getId(),classroomStudent.getUserId(),classroomId,courseId);
+                this.saveOrUpdateCategoryEvaluation(reachScore,category.getId(),classroomStudent.getUserId(),resultClassroomId,courseId);
             }
         }
 
@@ -229,9 +282,9 @@ public class ReachEvaluationServiceImpl implements ReachEvaluationService {
     }
 
     /**
-     * 处理考核项目类型为实验/作业的数据
+     * 处理考核项目类型为作业的数据
      */
-    private ReachEvaluationDto dealLaboratoryAndWorkData(String typeId,String userId){
+    private ReachEvaluationDto dealWorkData(String typeId,String userId){
         ReachEvaluationDto reachEvaluationDto = reachEvaluationMapper.searchReachEvaluationData(typeId,userId);
         if (reachEvaluationDto == null) reachEvaluationDto = new ReachEvaluationDto();
         return reachEvaluationDto;

@@ -56,6 +56,23 @@
         WHERE paperId = #{typeId}
           AND stuId = #{userId}
     </select>
+    <select id="searchSimulationExamScore" resultType="com.example.smartttevaluation.dto.ReachEvaluationDto">
+        SELECT SUM(a.score) AS stuScore, SUM(q.fullScore) AS fullScore
+        FROM question_ai_list p
+        JOIN ai_gen_question_test q ON q.questionListId = p.id
+        JOIN aijudge a ON a.questionId = q.id
+        WHERE p.id = #{typeId} AND p.classroomId = #{classroomId} AND p.status = 'graded'
+          AND a.studentId = #{userId} AND q.fullScore &gt; 0 AND a.score BETWEEN 0 AND q.fullScore
+    </select>
+    <select id="searchPracticeScore" resultType="com.example.smartttevaluation.dto.ReachEvaluationDto">
+        SELECT SUM(detail.score) AS stuScore, practice.totalScore AS fullScore
+        FROM pm_practice practice
+        JOIN pm_practice_correct_detail detail ON detail.practiceId = practice.id
+        WHERE practice.id = #{practiceId}
+          AND practice.classroomId = #{classroomId}
+          AND detail.stuId = #{userId}
+        GROUP BY practice.id, practice.totalScore
+    </select>
     <select id="getStuNoByUserId" resultType="java.lang.String">
         SELECT stuno
         FROM sm_student

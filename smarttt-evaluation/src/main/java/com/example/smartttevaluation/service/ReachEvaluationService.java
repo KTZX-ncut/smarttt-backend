@@ -17,7 +17,8 @@ public interface ReachEvaluationService {
                    List<FeCourseObjectives> courseObjectivesList,
                    List<FeAssessmentCategories> categoriesList,
                    String classroomId,
-                   String courseId);
+                   String courseId,
+                   boolean examOnly);
 
     List<ReachCategoryEvaluationVO> getReachCategoryEvaluation(String classroomId);
 

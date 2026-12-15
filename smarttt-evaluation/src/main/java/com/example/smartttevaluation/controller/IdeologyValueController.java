@@ -17,6 +17,7 @@ import com.example.smartttevaluation.pojo.CmCourseUnitVValue;
 import com.example.smartttevaluation.pojo.CmKnowledgeUnit;
 import com.example.smartttevaluation.pojo.IdeologyValue;
 import com.example.smartttevaluation.service.IdeologyValueService;
+import com.example.smartttevaluation.service.ReachEvaluationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -38,6 +39,7 @@ import static com.example.smartttevaluation.Utils.AuthorizationAspect.getTokenFr
 @RequestMapping("/evaluation/ideology/value")
 public class IdeologyValueController {
     private final IdeologyValueService ideologyValueService;
+    private final ReachEvaluationService reachEvaluationService;
 
     @Resource
     private CmCourseUnitVValueMapper cmCourseUnitVValueMapper;
@@ -109,6 +111,10 @@ public class IdeologyValueController {
     public Result selectAllNode(HttpServletRequest request){
         Token token = getTokenFromContext();
         String courseId = token.getObsid();
+        String classroomCourseId = reachEvaluationService.getCourseIdByClassroomId(courseId);
+        if (StrUtil.isNotBlank(classroomCourseId)) {
+            courseId = classroomCourseId;
+        }
         List<IdeologyValue> ideologyValueList = ideologyValueService.selectAllNode(courseId);
 
 

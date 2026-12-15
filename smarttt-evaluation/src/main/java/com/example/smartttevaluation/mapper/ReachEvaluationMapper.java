@@ -14,6 +14,13 @@ public interface ReachEvaluationMapper {
 
     ReachEvaluationDto searchReachEvaluationData(@Param("typeId") String typeId, @Param("userId") String userId);
 
+    ReachEvaluationDto searchSimulationExamScore(@Param("typeId") String typeId,
+                                                 @Param("userId") String userId,
+                                                 @Param("classroomId") String classroomId);
+
+    ReachEvaluationDto searchPracticeScore(@Param("practiceId") String practiceId, @Param("userId") String userId,
+                                           @Param("classroomId") String classroomId);
+
     String getStuNoByUserId(@Param("userId") String userId);
 
     ReachEvaluationDto searchExternalData(@Param("typeId") String typeId, @Param("stuNo") String stuNo);

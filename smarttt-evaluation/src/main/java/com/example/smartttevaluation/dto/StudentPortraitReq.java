@@ -15,6 +15,7 @@ public class StudentPortraitReq {
      * 课堂id
      */
     private String classroomId;
+    private boolean simulationOnly;
 
     /**
      * 学生id

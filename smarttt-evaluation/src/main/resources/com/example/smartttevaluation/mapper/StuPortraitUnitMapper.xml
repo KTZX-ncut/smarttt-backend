@@ -30,6 +30,12 @@
             #{item.pid})
         </foreach>
     </insert>
+    <delete id="deleteForStudent">
+        DELETE FROM ai_stu_portrait_unit
+        WHERE classroom_id = #{classroomId}
+          AND course_id = #{courseId}
+          AND stu_id = #{stuId}
+    </delete>
     <delete id="delete">
         DELETE FROM ai_stu_portrait_unit
         WHERE classroom_id = #{classroomId}
